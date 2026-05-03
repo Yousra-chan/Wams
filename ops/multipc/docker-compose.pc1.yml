@@ -1,0 +1,190 @@
+name: wadjabati-pc1
+
+services:
+  traefik:
+    image: traefik:v3.0
+    command:
+      - --configFile=/etc/traefik/traefik.yml
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - ./traefik/traefik-multipc.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+    depends_on:
+      consul:
+        condition: service_healthy
+    networks:
+      - pc1_backend
+
+  consul:
+    image: hashicorp/consul:1.17
+    command: agent -server -bootstrap-expect=1 -ui -client=0.0.0.0 -bind=0.0.0.0
+    ports:
+      - "8500:8500"
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pc1_backend
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pc1_backend
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pc1_backend
+
+  postgres-notification:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: notification_db
+    volumes:
+      - pgdata-notification:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d notification_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pc1_backend
+
+  notification-service:
+    build:
+      context: ../../notification-service
+    ports:
+      - "8005:8000"
+    environment:
+      SECRET_KEY: wadjabati-notification-secret-2024
+      DB_NAME: notification_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-notification
+      DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://${PC2_IP}:8001
+      USER_SERVICE_URL: http://${PC2_IP}:8002
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      EMAIL_HOST: ${EMAIL_HOST:-smtp.gmail.com}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-True}
+      DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-Wadjabati <noreply@example.com>}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+      CV_PRELOAD_MODELS: "false"
+      FACENET_ALLOW_PRETRAINED_FALLBACK: "false"
+    depends_on:
+      postgres-notification:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    networks:
+      - pc1_backend
+
+  notification-worker:
+    build:
+      context: ../../notification-service
+    command: ["sh", "-c", "celery -A config worker -l info"]
+    environment:
+      SECRET_KEY: wadjabati-notification-secret-2024
+      DB_NAME: notification_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-notification
+      DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://${PC2_IP}:8001
+      USER_SERVICE_URL: http://${PC2_IP}:8002
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      EMAIL_HOST: ${EMAIL_HOST:-smtp.gmail.com}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-True}
+      DEFAULT_FROM_EMAIL: "${DEFAULT_FROM_EMAIL:-Wadjabati <noreply@example.com>}"
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+      CV_PRELOAD_MODELS: "false"
+      FACENET_ALLOW_PRETRAINED_FALLBACK: "false"
+    depends_on:
+      notification-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - pc1_backend
+
+  web-service:
+    build:
+      context: ../../web-service
+    ports:
+      - "8000:8000"
+    environment:
+      SECRET_KEY: django-insecure-web-service-key-change-in-production
+      DEBUG: "True"
+      ALLOWED_HOSTS: "*"
+      AUTH_SERVICE_URL: http://${PC2_IP}:8001
+      USER_SERVICE_URL: http://${PC2_IP}:8002
+      ASSIGNMENT_SERVICE_URL: http://${PC2_IP}:8003
+      SUBMISSION_SERVICE_URL: http://${PC3_IP}:8004
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
+      CV_SERVICE_URL: http://${PC3_IP}:8006
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+      NOTIF_WS_HOST: ""
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+      CV_PRELOAD_MODELS: "false"
+      FACENET_ALLOW_PRETRAINED_FALLBACK: "false"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    networks:
+      - pc1_backend
+
+volumes:
+  pgdata-notification:
+
+networks:
+  pc1_backend:
+    name: wadjabati_pc1_backend
+    driver: bridge

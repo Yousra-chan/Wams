@@ -1,0 +1,149 @@
+name: wadjabati-pc2
+
+services:
+  postgres-auth:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: auth_db
+    volumes:
+      - pgdata-auth:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d auth_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pc2_backend
+
+  postgres-user:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: user_db
+    volumes:
+      - pgdata-user:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d user_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pc2_backend
+
+  postgres-assignment:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: assignment_db
+    volumes:
+      - pgdata-assignment:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d assignment_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pc2_backend
+
+  auth-service:
+    build:
+      context: ../../auth-service
+    ports:
+      - "8001:8000"
+    environment:
+      SECRET_KEY: wadjabati-auth-secret-key-2024
+      DB_NAME: auth_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-auth
+      DB_PORT: "5432"
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+      CV_PRELOAD_MODELS: "false"
+      FACENET_ALLOW_PRETRAINED_FALLBACK: "false"
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    networks:
+      - pc2_backend
+
+  user-service:
+    build:
+      context: ../../user-service
+    ports:
+      - "8002:8000"
+    environment:
+      SECRET_KEY: wadjabati-user-secret-2024
+      DB_NAME: user_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-user
+      DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+      CV_PRELOAD_MODELS: "false"
+      FACENET_ALLOW_PRETRAINED_FALLBACK: "false"
+    depends_on:
+      postgres-user:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    networks:
+      - pc2_backend
+
+  assignment-service:
+    build:
+      context: ../../assignment-service
+    ports:
+      - "8003:8000"
+    environment:
+      SECRET_KEY: wadjabati-assignment-secret-2024
+      DB_NAME: assignment_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-assignment
+      DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      USER_SERVICE_URL: http://user-service:8000
+      NOTIFICATION_SERVICE_URL: http://${PC1_IP}:8005
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+      CV_PRELOAD_MODELS: "false"
+      FACENET_ALLOW_PRETRAINED_FALLBACK: "false"
+    depends_on:
+      postgres-assignment:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    networks:
+      - pc2_backend
+
+volumes:
+  pgdata-auth:
+  pgdata-user:
+  pgdata-assignment:
+
+networks:
+  pc2_backend:
+    name: wadjabati_pc2_backend
+    driver: bridge

@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+{% block title %}Tableau de bord — واجباتي{% endblock %}
+{% block page_title %}Tableau de bord{% endblock %}
+{% block nav_t_dashboard %}active{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-icon" style="background:#EEF2FF;color:#4F46E5">
+      <i class="bi bi-journal-text"></i>
+    </div>
+    <div class="stat-label">Total devoirs</div>
+    {# FIX: view passes total/published/drafts directly, not inside a stats dict #}
+    <div class="stat-value">{{ total }}</div>
+    <div class="stat-sub">tous statuts</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-icon" style="background:#D1FAE5;color:#10B981">
+      <i class="bi bi-broadcast"></i>
+    </div>
+    <div class="stat-label">Publiés</div>
+    <div class="stat-value">{{ published }}</div>
+    <div class="stat-sub">en cours</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-icon" style="background:#FEF3C7;color:#F59E0B">
+      <i class="bi bi-pencil-square"></i>
+    </div>
+    <div class="stat-label">Brouillons</div>
+    <div class="stat-value">{{ drafts }}</div>
+    <div class="stat-sub">à publier</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">
+      <i class="bi bi-journal-text" style="color:var(--primary)"></i>
+      Mes devoirs récents
+    </span>
+    <a href="{% url 'create_assignment' %}" class="btn btn-primary btn-sm">
+      <i class="bi bi-plus"></i> Nouveau devoir
+    </a>
+  </div>
+
+  <div class="table-wrap">
+    {% if assignments %}
+    <table>
+      <thead>
+        <tr>
+          <th>Titre</th>
+          <th>Deadline</th>
+          <th>Statut</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in assignments %}
+        <tr>
+          <td>
+            <div style="font-weight:500;color:var(--gray-800)">{{ a.title }}</div>
+          </td>
+          <td>{{ a.deadline|slice:":16"|cut:"T" }}</td>
+          <td>
+            {% if a.status == 'draft' %}
+              <span class="badge badge-draft"><i class="bi bi-pencil"></i> Brouillon</span>
+            {% elif a.status == 'published' %}
+              <span class="badge badge-published"><i class="bi bi-broadcast"></i> Publié</span>
+            {% else %}
+              <span class="badge badge-closed"><i class="bi bi-lock"></i> Clôturé</span>
+            {% endif %}
+          </td>
+          <td>
+            <div style="display:flex;gap:6px;align-items:center">
+              {% if a.status == 'draft' %}
+                {# FIX: publish_assignment is a POST action — must use a form, not a bare <a> link #}
+                <form method="POST" action="{% url 'publish_assignment' a.id %}" style="display:inline">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-success btn-sm">
+                    <i class="bi bi-broadcast"></i> Publier
+                  </button>
+                </form>
+              {% endif %}
+              <a href="{% url 'teacher_submissions' a.id %}" class="btn btn-outline btn-sm">
+                <i class="bi bi-eye"></i> Soumissions
+              </a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+      <i class="bi bi-journal-plus"></i>
+      <h3>Aucun devoir créé</h3>
+      <p>Commencez par créer votre premier devoir.</p>
+      <a href="{% url 'create_assignment' %}" class="btn btn-primary" style="margin-top:16px">
+        <i class="bi bi-plus"></i> Créer un devoir
+      </a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

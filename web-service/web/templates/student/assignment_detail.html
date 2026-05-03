@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ assignment.title|default:"Devoir" }} | واجباتي{% endblock %}
+{% block page_title %}Détail du devoir{% endblock %}
+{% block nav_assignments %}active{% endblock %}
+
+{% block content %}
+<div style="max-width: 800px; margin: 0 auto;">
+
+    <!-- Assignment info card -->
+    <div class="card" style="margin-bottom: 24px;">
+        <div class="card-header">
+            <span class="card-title">
+                <i class="bi bi-journal-text"></i> {{ assignment.title|default:"Devoir" }}
+            </span>
+            {% if assignment.is_past_deadline or assignment.status == 'closed' %}
+                <span class="badge badge-danger">Fermé</span>
+            {% else %}
+                <span class="badge badge-published">Ouvert</span>
+            {% endif %}
+        </div>
+
+        <div class="card-body">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+                <div>
+                    <div style="font-size: 12px; color: var(--gray-400);">Deadline</div>
+                    <div style="font-weight: 600; {% if assignment.is_past_deadline %}color:var(--danger){% endif %}">
+                        {{ assignment.deadline|default:"-" }}
+                    </div>
+                </div>
+                <div>
+                    <div style="font-size: 12px; color: var(--gray-400);">Département</div>
+                    <div style="font-weight: 600;">
+                        #{{ assignment.department_id|default:"-" }}
+                    </div>
+                </div>
+            </div>
+
+            {% if assignment.description %}
+            <div style="padding-top: 16px; border-top: 1px solid var(--gray-100);">
+                <div style="font-size: 12px; color: var(--gray-400); margin-bottom: 8px;">Instructions</div>
+                <div style="font-size: 14px; color: var(--gray-600); line-height: 1.6;">
+                    {{ assignment.description|linebreaks }}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if assignment.file %}
+            <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--gray-100);">
+                <div style="font-size: 12px; color: var(--gray-400); margin-bottom: 8px;">Pièce jointe</div>
+                <a href="{{ assignment.file }}" target="_blank" class="btn btn-outline btn-sm">
+                    <i class="bi bi-file-earmark-arrow-down"></i> Télécharger le sujet
+                </a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Submission card -->
+    <div class="card" style="padding: 32px;">
+
+        {% if assignment.is_past_deadline or assignment.status == 'closed' %}
+            <div style="text-align:center; padding: 40px;">
+                <i class="bi bi-calendar-x" style="font-size:48px; color:var(--danger); display:block; margin-bottom:12px;"></i>
+                <h3 style="font-weight:700; color:var(--gray-800);">Délai dépassé</h3>
+                <p style="color:var(--gray-400); margin-top:8px;">
+                    Les soumissions sont closes pour ce devoir. Contactez votre enseignant en cas de problème.
+                </p>
+            </div>
+
+        {% else %}
+            <h3 style="font-weight:700; margin-bottom:24px;">Déposer votre travail</h3>
+
+            <form action="{% url 'assignment_detail' assignment.id %}" method="POST" enctype="multipart/form-data"
+                  style="display:flex; flex-direction:column; gap:20px;">
+                {% csrf_token %}
+
+                <!-- Drop zone -->
+                <div class="form-group">
+                    <label style="font-size:14px; font-weight:600;">
+                        Votre fichier <span style="color:var(--danger);">*</span>
+                    </label>
+
+                    <div id="drop-area" style="
+                        border: 2px dashed var(--gray-200);
+                        border-radius: 12px;
+                        padding: 32px;
+                        text-align: center;
+                        cursor: pointer;
+                        transition: all 0.2s;
+                    ">
+                        <input type="file" name="file" id="file-input" required style="display:none;">
+                        <i class="bi bi-cloud-arrow-up" style="font-size:32px; color:var(--primary);"></i>
+                        <p style="margin-top:12px; font-size:14px; color:var(--gray-600);">
+                            Glissez votre fichier ici ou <strong style="color:var(--primary);">cliquez</strong>
+                        </p>
+                        <p style="font-size:12px; color:var(--gray-400);">PDF, ZIP, DOCX, Python (Max 10MB)</p>
+                        <div id="file-name-display" style="
+                            margin-top:12px; font-size:13px;
+                            color:var(--primary); display:none;
+                            background:var(--primary-light); padding:6px 12px;
+                            border-radius:6px; display:none;
+                        "></div>
+                    </div>
+                </div>
+
+                <!-- Comment -->
+                <div class="form-group">
+                    <label>Commentaires (optionnel)</label>
+                    <textarea name="comment" rows="3"
+                              style="width:100%; padding:10px; border:1px solid var(--gray-200); border-radius:8px; resize:vertical;"></textarea>
+                </div>
+
+                <hr style="border:0; border-top:1px solid var(--gray-100);">
+
+                <div style="display:flex; justify-content:flex-end; gap:12px;">
+                    <a href="{% url 'student_assignments' %}" class="btn btn-outline">Annuler</a>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-send"></i> Soumettre
+                    </button>
+                </div>
+            </form>
+        {% endif %}
+
+    </div>
+</div>
+
+<script>
+    const dropArea    = document.getElementById('drop-area');
+    const fileInput   = document.getElementById('file-input');
+    const fileDisplay = document.getElementById('file-name-display');
+
+    dropArea.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files.length > 0) {
+            fileDisplay.textContent = '📎 ' + fileInput.files[0].name;
+            fileDisplay.style.display = 'block';
+            dropArea.style.borderColor = 'var(--primary)';
+        }
+    });
+
+    dropArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropArea.style.borderColor = 'var(--primary)';
+        dropArea.style.background  = 'var(--primary-light)';
+    });
+
+    dropArea.addEventListener('dragleave', () => {
+        dropArea.style.borderColor = 'var(--gray-200)';
+        dropArea.style.background  = 'transparent';
+    });
+
+    dropArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        fileInput.files = e.dataTransfer.files;
+        dropArea.style.borderColor = 'var(--gray-200)';
+        dropArea.style.background  = 'transparent';
+        if (fileInput.files.length > 0) {
+            fileDisplay.textContent = '📎 ' + fileInput.files[0].name;
+            fileDisplay.style.display = 'block';
+        }
+    });
+</script>
+{% endblock %}

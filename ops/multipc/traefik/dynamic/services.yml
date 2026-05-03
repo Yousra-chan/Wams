@@ -1,0 +1,79 @@
+http:
+  routers:
+    auth:
+      rule: "PathPrefix(`/api/auth`)"
+      entryPoints: ["web"]
+      service: auth-service
+      priority: 100
+
+    user:
+      rule: "PathPrefix(`/api/users`)"
+      entryPoints: ["web"]
+      service: user-service
+      priority: 100
+
+    assignment:
+      rule: "PathPrefix(`/api/assignments`)"
+      entryPoints: ["web"]
+      service: assignment-service
+      priority: 100
+
+    submission:
+      rule: "PathPrefix(`/api/submissions`)"
+      entryPoints: ["web"]
+      service: submission-service
+      priority: 100
+
+    notification:
+      rule: "PathPrefix(`/api/notifications`) || PathPrefix(`/ws/notifications`)"
+      entryPoints: ["web"]
+      service: notification-service
+      priority: 100
+
+    cv:
+      rule: "PathPrefix(`/api/cv`)"
+      entryPoints: ["web"]
+      service: cv-service
+      priority: 100
+
+    web:
+      rule: "PathPrefix(`/`)"
+      entryPoints: ["web"]
+      service: web-service
+      priority: 1
+
+  services:
+    auth-service:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.1.11:8001"
+
+    user-service:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.1.11:8002"
+
+    assignment-service:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.1.11:8003"
+
+    submission-service:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.1.12:8004"
+
+    notification-service:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.1.10:8005"
+
+    cv-service:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.1.12:8006"
+
+    web-service:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.1.10:8000"

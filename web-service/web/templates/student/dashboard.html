@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+
+{% block title %}Tableau de bord | واجباتي{% endblock %}
+{% block page_title %}Tableau de bord{% endblock %}
+{% block nav_dashboard %}active{% endblock %}
+
+{% block content %}
+
+<!-- ── STATS ── -->
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-icon" style="background:var(--primary-light);color:var(--primary);">
+      <i class="bi bi-journal-text"></i>
+    </div>
+    <div class="stat-label">Devoirs disponibles</div>
+    <div class="stat-value">{{ total_assignments }}</div>
+    <div class="stat-sub">Devoirs publiés pour votre groupe</div>
+  </div>
+
+  <div class="stat-card">
+    <div class="stat-icon" style="background:#D1FAE5;color:#065F46;">
+      <i class="bi bi-check-all"></i>
+    </div>
+    <div class="stat-label">Soumissions</div>
+    <div class="stat-value">{{ total_submissions }}</div>
+    <div class="stat-sub">{{ graded }} notés</div>
+  </div>
+</div>
+
+<!-- ── RECENT ASSIGNMENTS ── -->
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Devoirs récents</h3>
+    <a href="{% url 'student_assignments' %}" class="btn btn-outline btn-sm">Voir tout</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Titre</th>
+          <th>Deadline</th>
+          <th>Statut</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for assignment in assignments %}
+        <tr>
+          <td><strong>{{ assignment.title|default:"-" }}</strong></td>
+          <td>{{ assignment.deadline|default:"-" }}</td>
+          <td>
+            {% if assignment.is_past_deadline %}
+              <span class="badge badge-danger">Expiré</span>
+            {% else %}
+              <span class="badge badge-published">Ouvert</span>
+            {% endif %}
+          </td>
+          <td>
+            <a href="{% url 'assignment_detail' assignment.id %}" class="btn btn-primary btn-sm">Ouvrir</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="4" style="text-align:center;padding:40px;">Aucun devoir pour le moment.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ── RECENT SUBMISSIONS ── -->
+<div class="card" style="margin-top:20px;">
+  <div class="card-header">
+    <h3 class="card-title">Mes soumissions récentes</h3>
+    <a href="{% url 'student_submissions' %}" class="btn btn-outline btn-sm">Voir tout</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Devoir</th>
+          <th>Soumis le</th>
+          <th>Statut</th>
+          <th>Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sub in submissions %}
+        <tr>
+          <td><strong>{{ sub.assignment_title|default:"Devoir #"|add:sub.assignment_id }}</strong></td>
+          <td style="font-size:13px;color:var(--gray-400);">{{ sub.submitted_at|date:"d M Y"|default:"-" }}</td>
+          <td>
+            {% if sub.status == 'graded' %}
+              <span class="badge badge-published"><i class="bi bi-check-circle"></i> Noté</span>
+            {% elif sub.status == 'late' %}
+              <span class="badge badge-danger"><i class="bi bi-clock"></i> En retard</span>
+            {% elif sub.status == 'pending' %}
+              <span class="badge badge-pending"><i class="bi bi-hourglass-split"></i> En attente</span>
+            {% else %}
+              <span class="badge badge-draft"><i class="bi bi-arrow-up-circle"></i> Soumis</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if sub.grade is not None %}
+              <strong style="{% if sub.grade >= 14 %}color:#065F46;{% elif sub.grade >= 10 %}color:#92400E;{% else %}color:var(--danger);{% endif %}">
+                {{ sub.grade|floatformat:2 }}/20
+              </strong>
+            {% else %}
+              <span style="color:var(--gray-300);">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="4" style="text-align:center;padding:40px;color:var(--gray-400);">
+            <i class="bi bi-inbox" style="font-size:28px;display:block;margin-bottom:8px;"></i>
+            Aucune soumission pour le moment.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

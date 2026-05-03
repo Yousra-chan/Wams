@@ -1,0 +1,86 @@
+http:
+  routers:
+    auth:
+      rule: "PathPrefix(`/api/auth`)"
+      entryPoints:
+        - web
+      service: auth-service
+      priority: 100
+
+    users:
+      rule: "PathPrefix(`/api/users`) || PathPrefix(`/api/user`)"
+      entryPoints:
+        - web
+      service: user-service
+      priority: 100
+
+    assignments:
+      rule: "PathPrefix(`/api/assignments`) || PathPrefix(`/api/assignment`)"
+      entryPoints:
+        - web
+      service: assignment-service
+      priority: 100
+
+    submissions:
+      rule: "PathPrefix(`/api/submissions`) || PathPrefix(`/api/submission`)"
+      entryPoints:
+        - web
+      service: submission-service
+      priority: 100
+
+    notifications:
+      rule: "PathPrefix(`/api/notifications`) || PathPrefix(`/api/notification`) || PathPrefix(`/ws/notifications`)"
+      entryPoints:
+        - web
+      service: notification-service
+      priority: 100
+
+    cv:
+      rule: "PathPrefix(`/api/cv`)"
+      entryPoints:
+        - web
+      service: cv-service
+      priority: 100
+
+    web:
+      rule: "PathPrefix(`/`)"
+      entryPoints:
+        - web
+      service: web-service
+      priority: 1
+
+  services:
+    web-service:
+      loadBalancer:
+        servers:
+          - url: "http://web-service:8000"
+
+    auth-service:
+      loadBalancer:
+        servers:
+          - url: "http://auth-service:8000"
+
+    user-service:
+      loadBalancer:
+        servers:
+          - url: "http://user-service:8000"
+
+    assignment-service:
+      loadBalancer:
+        servers:
+          - url: "http://assignment-service:8000"
+
+    submission-service:
+      loadBalancer:
+        servers:
+          - url: "http://submission-service:8000"
+
+    notification-service:
+      loadBalancer:
+        servers:
+          - url: "http://notification-service:8000"
+
+    cv-service:
+      loadBalancer:
+        servers:
+          - url: "http://cv-service:8000"

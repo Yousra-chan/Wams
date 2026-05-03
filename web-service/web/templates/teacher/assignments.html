@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+
+{% block title %}Mes Devoirs (Enseignant) | واجباتي{% endblock %}
+{% block page_title %}Mes Devoirs{% endblock %}
+{% block nav_assignments %}active{% endblock %}
+
+{% block content %}
+
+<div class="card">
+    <div class="card-body">
+
+        <!-- Header actions -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+            
+            <div style="display:flex; gap:10px;">
+                <input type="text" id="searchInput" placeholder="Rechercher un devoir..."
+                       style="padding:8px; border:1px solid var(--gray-200); border-radius:6px; width:250px;">
+            </div>
+
+            <a href="{% url 'create_assignment' %}" class="btn btn-primary">
+                <i class="bi bi-plus-circle"></i> Créer un devoir
+            </a>
+
+        </div>
+
+        <!-- Table -->
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Titre</th>
+                        <th>Département</th>
+                        <th>Deadline</th>
+                        <th>Statut</th>
+                        <th>Soumissions</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                {% for a in assignments %}
+
+                    <tr>
+
+                        <!-- TITLE -->
+                        <td>
+                            <strong>{{ a.title|default:"-" }}</strong>
+                        </td>
+
+                        <!-- DEPARTMENT -->
+                        <td>
+                            #{{ a.department_id|default:"-" }}
+                        </td>
+
+                        <!-- DEADLINE -->
+                        <td>
+                            {{ a.deadline|default:"-" }}
+                        </td>
+
+                        <!-- STATUS -->
+                        <td>
+                            {% if a.status == "published" %}
+                                <span class="badge badge-published">Publié</span>
+                            {% elif a.status == "draft" %}
+                                <span class="badge badge-pending">Brouillon</span>
+                            {% else %}
+                                <span class="badge badge-pending">Inconnu</span>
+                            {% endif %}
+                        </td>
+
+                        <!-- SUBMISSIONS LINK -->
+                        <td>
+                            <a href="{% url 'teacher_submissions' a.id %}">
+                                Voir soumissions →
+                            </a>
+                        </td>
+
+                        <!-- ACTIONS -->
+                        <td style="display:flex; gap:8px;">
+
+                            {% if a.status != "published" %}
+                                <a href="{% url 'publish_assignment' a.id %}"
+                                   class="btn btn-primary"
+                                   style="padding:4px 8px; font-size:12px;">
+                                    Publier
+                                </a>
+                            {% endif %}
+
+                            <a href="{% url 'assignment_detail' a.id %}"
+                               class="btn btn-outline"
+                               style="padding:4px 8px; font-size:12px;">
+                                Voir
+                            </a>
+
+                        </td>
+
+                    </tr>
+
+                {% empty %}
+
+                    <tr>
+                        <td colspan="6" style="text-align:center; padding:20px;">
+                            Aucun devoir créé
+                        </td>
+                    </tr>
+
+                {% endfor %}
+
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+</div>
+
+<!-- Simple search filter -->
+<script>
+document.getElementById("searchInput").addEventListener("keyup", function () {
+    let filter = this.value.toLowerCase();
+    let rows = document.querySelectorAll("tbody tr");
+
+    rows.forEach(row => {
+        row.style.display = row.innerText.toLowerCase().includes(filter)
+            ? ""
+            : "none";
+    });
+});
+</script>
+
+{% endblock %}

@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+{% block title %}Créer un devoir — واجباتي{% endblock %}
+{% block page_title %}Créer un devoir{% endblock %}
+{% block nav_t_create %}active{% endblock %}
+
+{% block content %}
+<div style="max-width:750px; margin: 0 auto;">
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">
+        <i class="bi bi-file-earmark-plus" style="color:var(--primary)"></i>
+        Configuration du nouveau devoir
+      </span>
+    </div>
+    <div class="card-body">
+
+      {% if error %}
+        <div class="alert alert-error">
+          <i class="bi bi-exclamation-circle"></i> {{ error }}
+        </div>
+      {% endif %}
+
+      <form method="POST" enctype="multipart/form-data" id="assignmentForm">
+        {% csrf_token %}
+
+        <div class="form-group">
+          <label>Titre du devoir *</label>
+          <input type="text" name="title" placeholder="ex: Analyse Complexité — TD 2" required>
+        </div>
+
+        <div class="form-group">
+          <label>Département *</label>
+          <select name="department_id" id="deptSelect" required>
+            <option value="" disabled selected>Choisir un département</option>
+            {% for dept in departments %}
+              <option value="{{ dept.id }}">{{ dept.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Groupes cibles *</label>
+          <div id="groupCheckboxes" style="
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 12px;
+            min-height: 80px;
+            max-height: 250px;
+            overflow-y: auto;
+            background: #fafafa;
+          ">
+            <span style="color:#aaa; font-size:0.9em;">Choisir d'abord un département</span>
+          </div>
+          <div class="form-hint">Cochez les groupes à cibler. Les groupes sont organisés par spécialité.</div>
+        </div>
+
+        <div class="form-group">
+          <label>Deadline *</label>
+          <input type="datetime-local" name="deadline" required>
+        </div>
+
+        <div class="form-group">
+          <label>Description *</label>
+          <textarea name="description" rows="4" placeholder="Instructions pour les étudiants..." required></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>Document de référence (PDF/ZIP)</label>
+          <input type="file" name="file" accept=".pdf,.zip,.docx">
+        </div>
+
+        <div style="display:flex; justify-content: flex-end; gap:10px; margin-top: 25px; border-top: 1px solid #eee; padding-top: 20px;">
+          <button type="submit" name="action" value="draft" class="btn btn-outline">
+            Sauvegarder Brouillon
+          </button>
+          <button type="submit" name="action" value="publish" class="btn btn-primary">
+            <i class="bi bi-send"></i> Publier le devoir
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+const allGroups = [
+  {% for group in groups %}
+    {
+      id:           "{{ group.id }}",
+      name:         "{{ group.name }}",
+      dept:         "{{ group.department }}",
+      speciality:   "{{ group.speciality }}",
+      speciality_name: "{{ group.speciality_name }}",
+    },
+  {% endfor %}
+];
+
+document.getElementById('deptSelect').addEventListener('change', function () {
+  const deptId    = String(this.value);
+  const container = document.getElementById('groupCheckboxes');
+
+  container.innerHTML = '';
+
+  const filtered = allGroups.filter(g => String(g.dept) === deptId);
+
+  if (filtered.length === 0) {
+    container.innerHTML = '<span style="color:#aaa; font-size:0.9em;">Aucun groupe disponible pour ce département</span>';
+    return;
+  }
+
+  // Group by speciality
+  const bySpec = {};
+  filtered.forEach(g => {
+    if (!bySpec[g.speciality]) {
+      bySpec[g.speciality] = { name: g.speciality_name, groups: [] };
+    }
+    bySpec[g.speciality].groups.push(g);
+  });
+
+  // Render each speciality section with its groups
+  Object.values(bySpec).forEach(spec => {
+    // Speciality header
+    const header = document.createElement('div');
+    header.style.cssText = 'font-weight:600; font-size:0.85em; color:var(--primary); margin: 8px 0 4px 0; text-transform:uppercase; letter-spacing:0.5px;';
+    header.textContent = spec.name;
+    container.appendChild(header);
+
+    // Checkboxes for this speciality
+    spec.groups.forEach(g => {
+      const label = document.createElement('label');
+      label.style.cssText = 'display:flex; align-items:center; gap:8px; padding:4px 8px; cursor:pointer; font-size:0.95em; border-radius:4px;';
+      label.onmouseover = () => label.style.background = '#f0f0f0';
+      label.onmouseout  = () => label.style.background = 'transparent';
+
+      const checkbox = document.createElement('input');
+      checkbox.type  = 'checkbox';
+      checkbox.name  = 'group_ids';
+      checkbox.value = g.id;
+      checkbox.style.cssText = 'width:16px; height:16px; cursor:pointer; accent-color:var(--primary);';
+
+      label.appendChild(checkbox);
+      label.appendChild(document.createTextNode(`Groupe ${g.name}`));
+      container.appendChild(label);
+    });
+
+    // Divider between specialities
+    const divider = document.createElement('div');
+    divider.style.cssText = 'border-top: 1px solid #eee; margin: 6px 0;';
+    container.appendChild(divider);
+  });
+});
+</script>
+{% endblock %}

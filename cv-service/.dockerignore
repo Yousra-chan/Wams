@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+*.sqlite3
+.env
+media/
+staticfiles/
+.git/
+
+# Version13: do not bake the trained model into Docker images.
+cv/ml_models/*.pth
+cv/ml_models/*.pt
+cv/ml_models/*.onnx

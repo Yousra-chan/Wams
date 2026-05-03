@@ -1,0 +1,12 @@
+# ML models
+*.pt
+*.pth
+*.onnx
+
+# Database
+*.sqlite3
+
+# Media
+media/
+*.jpg
+*.png

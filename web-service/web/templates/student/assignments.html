@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+
+{% block title %}Mes Devoirs | واجباتي{% endblock %}
+{% block page_title %}Mes Devoirs{% endblock %}
+{% block nav_assignments %}active{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-body">
+
+        <div style="display:flex; gap:10px; margin-bottom:20px;">
+            <input type="text" id="searchInput" placeholder="Rechercher un devoir..."
+                   style="max-width:300px;"
+                   onkeyup="filterTable()">
+        </div>
+
+        <div class="table-wrap">
+            <table id="assignmentsTable">
+                <thead>
+                    <tr>
+                        <th>Titre</th>
+                        <th>Échéance</th>
+                        <th>Statut</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for a in assignments %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'assignment_detail' a.id %}">
+                                {{ a.title|default:"-" }}
+                            </a>
+                        </td>
+                        <td>
+                            {{ a.deadline|default:"-" }}
+                        </td>
+                        <td>
+                            {% if a.status == "published" %}
+                                {% if a.is_past_deadline %}
+                                    <span class="badge badge-danger">Expiré</span>
+                                {% else %}
+                                    <span class="badge badge-published">Ouvert</span>
+                                {% endif %}
+                            {% elif a.status == "closed" %}
+                                <span class="badge badge-danger">Fermé</span>
+                            {% else %}
+                                <span class="badge badge-pending">En attente</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{% url 'assignment_detail' a.id %}" class="btn btn-primary btn-sm">
+                                <i class="bi bi-eye"></i> Voir
+                            </a>
+                        </td>
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="4" style="text-align:center; padding:40px; color: var(--gray-400);">
+                            <i class="bi bi-journal-x" style="font-size:32px; display:block; margin-bottom:8px;"></i>
+                            Aucun devoir disponible pour votre groupe.
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+</div>
+
+<script>
+function filterTable() {
+    const query = document.getElementById('searchInput').value.toLowerCase();
+    const rows  = document.querySelectorAll('#assignmentsTable tbody tr');
+    rows.forEach(row => {
+        row.style.display = row.textContent.toLowerCase().includes(query) ? '' : 'none';
+    });
+}
+</script>
+{% endblock %}

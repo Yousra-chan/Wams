@@ -1,0 +1,110 @@
+name: wadjabati-pc2
+
+services:
+  postgres-submission:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: submission_db
+    volumes:
+      - pgdata-submission:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d submission_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pc2_backend
+
+  submission-service:
+    build:
+      context: ../../submission-service
+    ports:
+      - "8004:8000"
+    environment:
+      SECRET_KEY: wadjabati-submission-secret-2024
+      DB_NAME: submission_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-submission
+      DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://${PC1_IP}:8001
+      ASSIGNMENT_SERVICE_URL: http://${PC1_IP}:8003
+      NOTIFICATION_SERVICE_URL: http://${PC1_IP}:8005
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+      CV_PRELOAD_MODELS: "false"
+      FACENET_ALLOW_PRETRAINED_FALLBACK: "false"
+    depends_on:
+      postgres-submission:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    networks:
+      - pc2_backend
+
+  cv-service:
+    build:
+      context: ../../cv-service
+    ports:
+      - "8006:8000"
+    volumes:
+      - ../../cv-service/cv/ml_models:/app/cv/ml_models:ro
+    environment:
+      SECRET_KEY: wadjabati-cv-secret-2024
+      AUTH_SERVICE_URL: http://${PC1_IP}:8001
+      USER_SERVICE_URL: http://${PC1_IP}:8002
+      ASSIGNMENT_SERVICE_URL: http://${PC1_IP}:8003
+      SUBMISSION_SERVICE_URL: http://submission-service:8000
+      NOTIFICATION_SERVICE_URL: http://${PC1_IP}:8005
+      RABBITMQ_HOST: ${PC1_IP}
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+      CV_PRELOAD_MODELS: "false"
+      FACENET_ALLOW_PRETRAINED_FALLBACK: "false"
+    depends_on:
+      submission-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    networks:
+      - pc2_backend
+
+  cv-identity-worker:
+    build:
+      context: ../../cv-service
+    command: ["sh", "-c", "python manage.py consume_identities"]
+    volumes:
+      - ../../cv-service/cv/ml_models:/app/cv/ml_models:ro
+    environment:
+      SECRET_KEY: wadjabati-cv-secret-2024
+      USER_SERVICE_URL: http://${PC1_IP}:8002
+      RABBITMQ_HOST: ${PC1_IP}
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+      CV_SERVICE_URL: http://cv-service:8000
+      CV_PRELOAD_MODELS: "false"
+      FACENET_ALLOW_PRETRAINED_FALLBACK: "false"
+    depends_on:
+      cv-service:
+        condition: service_healthy
+    networks:
+      - pc2_backend
+
+volumes:
+  pgdata-submission:
+
+networks:
+  pc2_backend:
+    name: wadjabati_pc2_backend
+    driver: bridge

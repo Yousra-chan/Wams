@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+
+{% block title %}Notifications — واجباتي{% endblock %}
+{% block page_title %}Notifications{% endblock %}
+{% block nav_notifs %}active{% endblock %}
+{% block nav_t_notifs %}active{% endblock %}
+
+{% block content %}
+
+<div style="max-width:700px; margin:0 auto;">
+
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:12px;">
+    <div style="font-size:13px; color:var(--gray-400);">
+      <i class="bi bi-bell"></i> Centre de notifications
+      {% if notifications %}
+        — <strong style="color:var(--gray-600);">{{ notifications|length }}</strong> notification{{ notifications|length|pluralize }}
+      {% endif %}
+    </div>
+
+    {% if notifications %}
+    <form method="POST" action="{% url 'mark_all_read' %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline btn-sm">
+        <i class="bi bi-check-all"></i> Tout marquer comme lu
+      </button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="card" id="notifications-container">
+
+    {% if notifications %}
+      {% for n in notifications %}
+      <div style="
+        padding:16px 20px;
+        border-bottom:1px solid var(--gray-100);
+        display:flex;
+        gap:14px;
+        {% if not n.is_read %}background:#FAFBFF;{% endif %}
+      ">
+
+        <!-- ICON -->
+        <div style="
+          width:40px; height:40px;
+          border-radius:10px;
+          display:flex; align-items:center; justify-content:center;
+          background:#EEF2FF; color:#4F46E5;
+        ">
+          <i class="bi bi-bell"></i>
+        </div>
+
+        <!-- CONTENT -->
+        <div style="flex:1;">
+          <div style="font-weight:{% if not n.is_read %}600{% else %}500{% endif %};">
+            {{ n.title }}
+          </div>
+          <div style="font-size:13px; color:var(--gray-400);">
+            {{ n.message }}
+          </div>
+          <div style="font-size:11px; color:var(--gray-400); margin-top:6px;">
+            {# FIX: field is 'created_at', not 'created' — matches what views.py serialises #}
+            {{ n.created_at|date:"d/m/Y H:i" }}
+          </div>
+        </div>
+
+        <!-- READ BUTTON -->
+        {% if not n.is_read %}
+        <form method="POST" action="{% url 'mark_read' n.id %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline btn-sm">
+            <i class="bi bi-check"></i>
+          </button>
+        </form>
+        {% endif %}
+
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="empty-state">
+        <i class="bi bi-bell-slash"></i>
+        <h3>Aucune notification</h3>
+        <p>Vous n'avez pas encore de notifications.</p>
+      </div>
+    {% endif %}
+
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+
+  const container = document.getElementById("notifications-container");
+
+  {# FIX 1: token rendered into a JS variable via json_script to prevent XSS.
+     json_script encodes the value as a JSON string — JSON.parse extracts it
+     safely regardless of special characters in the token. #}
+  const token = JSON.parse(document.getElementById("ws-token").textContent);
+
+  {# FIX 2: WebSocket URL is built from window.location so it works in every
+     environment (local, staging, production) without hardcoding localhost:8005.
+     We replace the http(s) scheme with ws(s) and use the notification service
+     port only when running on the same host. If notification-service is on a
+     different host in production, replace window.location.host with the
+     appropriate env variable rendered by the template. #}
+  const wsHost = "{{ NOTIF_WS_HOST|default:'' }}" || window.location.host;
+  const wsScheme = window.location.protocol === "https:" ? "wss" : "ws";
+  const wsUrl = `${wsScheme}://${wsHost}/ws/notifications/?token=${token}`;
+
+  let socket;
+
+  function connect() {
+    socket = new WebSocket(wsUrl);
+
+    socket.onopen = () => {
+      console.log("WS connected");
+    };
+
+    socket.onmessage = (e) => {
+      let data;
+      try {
+        data = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+
+      if (data.type === "ping") return;
+
+      console.log("NEW NOTIFICATION:", data);
+      addNotification(data);
+    };
+
+    socket.onerror = (e) => console.warn("WS error", e);
+
+    socket.onclose = (e) => {
+      // FIX 3: reconnect after 3 s on unexpected close (not our own close)
+      if (e.code !== 1000 && e.code !== 4001) {
+        console.warn("WS closed, reconnecting in 3s…", e.code);
+        setTimeout(connect, 3000);
+      }
+    };
+  }
+
+  connect();
+
+  function addNotification(data) {
+    // Remove the empty-state block if present
+    const empty = container.querySelector(".empty-state");
+    if (empty) empty.remove();
+
+    const div = document.createElement("div");
+    div.style.cssText = "padding:16px 20px; border-bottom:1px solid var(--gray-100); display:flex; gap:14px; background:#FAFBFF;";
+
+    // Sanitise text to avoid injecting raw HTML from the WebSocket payload
+    const safe = (s) => {
+      const t = document.createElement("span");
+      t.textContent = s ?? "";
+      return t.innerHTML;
+    };
+
+    div.innerHTML = `
+      <div style="width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:#EEF2FF;color:#4F46E5;">
+        <i class="bi bi-bell"></i>
+      </div>
+      <div style="flex:1;">
+        <div style="font-weight:600;">${safe(data.title)}</div>
+        <div style="font-size:13px;">${safe(data.message)}</div>
+        <div style="font-size:11px;color:gray;margin-top:6px;">maintenant</div>
+      </div>
+    `;
+
+    container.insertAdjacentElement("afterbegin", div);
+    updateBadge();
+  }
+
+  function updateBadge() {
+    const badge = document.getElementById("sidebar-notif-badge");
+    if (!badge) return;
+    let count = parseInt(badge.textContent || "0", 10);
+    badge.textContent = count + 1;
+    badge.style.display = "inline-block";
+  }
+
+})();
+</script>
+
+{# FIX: render the JWT token safely using Django's json_script tag.
+   This avoids XSS — the token is JSON-encoded into a <script type="application/json">
+   element that the JS above reads via JSON.parse. #}
+{{ request.session.access_token|json_script:"ws-token" }}
+{% endblock %}

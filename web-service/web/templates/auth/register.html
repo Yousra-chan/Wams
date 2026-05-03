@@ -1,0 +1,290 @@
+{% extends 'base.html' %}
+{% block title %}Inscription — واجباتي{% endblock %}
+
+{% block auth_content %}
+<div class="auth-container">
+  <div class="auth-card">
+
+    <div class="auth-header" id="authHeader">
+      <div class="auth-logo">
+        <i class="bi bi-mortarboard-fill"></i>
+      </div>
+      <h1>واجباتي</h1>
+      <p>Créer un compte</p>
+    </div>
+
+    <div id="thankYouState" style="display:none;" class="text-center py-4">
+        <div class="mb-4">
+            <div class="success-icon-bounce">
+                <i class="bi bi-envelope-check-fill" style="font-size: 4rem; color: var(--primary);"></i>
+            </div>
+        </div>
+        <h2 class="fw-bold">Merci pour votre inscription !</h2>
+        <p class="text-muted">
+            Votre demande pour <strong id="displayEmail"></strong> est en cours de traitement.
+        </p>
+        <div class="alert alert-info border-0 shadow-sm my-4 text-start">
+            <i class="bi bi-cpu-fill me-2"></i>
+            <strong>Analyse IA en cours :</strong> Notre système vérifie vos documents. Vous recevrez un email dès que votre compte sera activé.
+        </div>
+        <p class="small text-secondary">Vous pouvez fermer cette page en toute sécurité.</p>
+        <a href="/" class="btn btn-primary px-5 py-2 mt-3">Retour à l'accueil</a>
+    </div>
+
+    {% if messages %}
+      <div class="auth-messages">
+        {% for message in messages %}
+          <div class="auth-alert auth-alert-{{ message.tags|default:'info' }}">
+            {% if message.tags == 'error' %}<i class="bi bi-exclamation-circle"></i>{% elif message.tags == 'success' %}<i class="bi bi-check-circle"></i>{% else %}<i class="bi bi-info-circle"></i>{% endif %}
+            <span>{{ message }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="POST" action="{% url 'register' %}" enctype="multipart/form-data" id="registerForm">
+      {% csrf_token %}
+
+      <div class="form-group mb-3">
+        <label class="form-label">Nom d'utilisateur</label>
+        <div class="input-wrapper">
+          <i class="bi bi-person"></i>
+          <input type="text" name="username" class="form-control" placeholder="ex: ahmed.benali" value="{{ form_username|default:'' }}" required>
+        </div>
+      </div>
+
+      <div class="form-group mb-3">
+        <label class="form-label">Email</label>
+        <div class="input-wrapper">
+          <i class="bi bi-envelope"></i>
+          <input type="email" name="email" id="emailInput" class="form-control" placeholder="votre@email.com" value="{{ form_email|default:'' }}" required>
+        </div>
+      </div>
+
+      <div class="form-group mb-3">
+        <label class="form-label">Mot de passe</label>
+        <div class="input-wrapper">
+          <i class="bi bi-lock"></i>
+          <input type="password" name="password" id="passwordInput" class="form-control" placeholder="Min. 8 caractères" required minlength="8">
+          <i class="bi bi-eye-slash toggle-password" onclick="togglePasswordVisibility()"></i>
+        </div>
+      </div>
+
+      <div class="form-group mb-4">
+        <label class="form-label">Rôle</label>
+        <div class="role-selector">
+          <label class="role-option">
+            <input type="radio" name="role" value="student" {% if form_role|default:'student' == 'student' %}checked{% endif %} onchange="handleRoleChange(this.value)">
+            <div class="role-card">
+              <i class="bi bi-person-check"></i>
+              <span>Étudiant</span>
+            </div>
+          </label>
+          <label class="role-option">
+            <input type="radio" name="role" value="teacher" {% if form_role == 'teacher' %}checked{% endif %} onchange="handleRoleChange(this.value)">
+            <div class="role-card">
+              <i class="bi bi-person-workspace"></i>
+              <span>Enseignant</span>
+            </div>
+          </label>
+        </div>
+      </div>
+
+      <div id="scanSection">
+        <div class="scan-divider">
+          <span>Vérification d'identité</span>
+        </div>
+
+        <div class="scan-info">
+          <i class="bi bi-shield-check"></i>
+          <div>
+            <strong>Vérification IA :</strong>
+            L’administrateur doit déjà avoir créé votre fiche <strong>UniversityStudent</strong>. La carte est analysée en arrière-plan : le matricule lu sur la carte sera comparé au matricule officiel en base. Le résultat vous sera envoyé par email.
+          </div>
+        </div>
+
+        <div class="form-group mb-3">
+          <label class="form-label d-flex justify-content-between">
+            Photo de votre carte étudiant
+            <span class="badge bg-primary">Requis</span>
+          </label>
+          <div class="file-upload" id="cardUpload" onclick="document.getElementById('card_image').click()">
+            <div class="file-upload-content" id="cardPreview">
+              <i class="bi bi-credit-card-2-front"></i>
+              <p>Sélectionner la carte</p>
+              <small>JPG, PNG — max 10MB</small>
+            </div>
+            <input type="file" id="card_image" name="card_image" accept="image/*" style="display:none" required onchange="previewImage(this, 'cardPreview', 'cardUpload')">
+          </div>
+        </div>
+
+        <div class="form-group mb-4">
+          <label class="form-label d-flex justify-content-between">
+            Votre selfie (Direct)
+            <span class="badge bg-primary">Requis</span>
+          </label>
+          <div class="file-upload" id="selfieUpload" onclick="document.getElementById('live_photo').click()">
+            <div class="file-upload-content" id="selfiePreview">
+              <i class="bi bi-camera-fill"></i>
+              <p>Prendre ou choisir un selfie</p>
+              <small>Visage bien éclairé</small>
+            </div>
+            <input type="file" id="live_photo" name="live_photo" accept="image/*" style="display:none" required onchange="previewImage(this, 'selfiePreview', 'selfieUpload')">
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary w-100 py-3 fw-bold" id="submitBtn">
+        <span id="btnText">
+          <i class="bi bi-person-plus-fill me-2"></i>S'inscrire
+        </span>
+        <span id="btnLoading" style="display:none" class="align-items-center justify-content-center">
+          <i class="bi bi-arrow-repeat spin me-2"></i>Traitement en cours...
+        </span>
+      </button>
+
+    </form>
+
+    <div class="auth-footer mt-4 text-center text-muted" id="authFooter">
+      Déjà un compte ? <a href="{% url 'login' %}" class="fw-bold text-primary text-decoration-none">Se connecter</a>
+    </div>
+
+  </div>
+</div>
+
+<style>
+  :root {
+    --primary: #4f46e5;
+    --primary-hover: #4338ca;
+    --primary-light: #eef2ff;
+    --gray-50: #f9fafb;
+    --gray-200: #e5e7eb;
+    --gray-400: #9ca3af;
+    --success-bg: #f0fdf4;
+    --success-border: #10b981;
+  }
+
+  .auth-container { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--gray-50); }
+  .auth-card { width: 100%; max-width: 480px; background: white; border-radius: 20px; padding: 40px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.05); }
+  .auth-header h1 { font-size: 24px; font-weight: 800; color: #111827; margin-bottom: 4px; }
+  .auth-messages { margin: 16px 0 20px; display: grid; gap: 10px; }
+  .auth-alert { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; font-size: 13px; line-height: 1.45; }
+  .auth-alert-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+  .auth-alert-success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+  .auth-alert-info, .auth-alert-warning { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+  .auth-logo { width: 56px; height: 56px; background: var(--primary); border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; color: white; margin-bottom: 16px; }
+  
+  .role-selector { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .role-option input { display: none; }
+  .role-card { display: flex; flex-direction: column; align-items: center; padding: 16px; border: 2px solid var(--gray-200); border-radius: 12px; cursor: pointer; transition: 0.2s; }
+  .role-option input:checked + .role-card { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
+
+  .scan-divider { display: flex; align-items: center; gap: 12px; margin: 30px 0 15px; color: var(--gray-400); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+  .scan-divider::before, .scan-divider::after { content: ''; flex: 1; height: 1px; background: var(--gray-200); }
+  
+  .scan-info { background: #eff6ff; border-radius: 10px; padding: 12px; font-size: 13px; color: #1e40af; margin-bottom: 20px; display: flex; gap: 10px; align-items: flex-start; }
+  .scan-info i { font-size: 18px; }
+
+  .file-upload { border: 2px dashed var(--gray-200); border-radius: 12px; padding: 24px; text-align: center; cursor: pointer; background: var(--gray-50); transition: 0.2s; position: relative; }
+  .file-upload:hover { border-color: var(--primary); }
+  .file-upload.has-file { border-color: var(--success-border); background: var(--success-bg); border-style: solid; }
+  .file-preview-img { width: 100%; max-height: 140px; object-fit: contain; border-radius: 8px; }
+
+  .input-wrapper { position: relative; }
+  .input-wrapper i:not(.toggle-password) { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--gray-400); }
+  .input-wrapper .form-control { padding-left: 42px; height: 48px; border-radius: 10px; border: 1px solid var(--gray-200); }
+  .toggle-password { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); cursor: pointer; color: var(--gray-400); }
+
+  .btn-primary { background: var(--primary); border: none; height: 52px; border-radius: 10px; transition: 0.2s; color: white; }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .spin { animation: spin 1s linear infinite; display: inline-block; }
+  
+  .success-icon-bounce { animation: bounce 2s infinite; }
+  
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes bounce {
+    0%, 20%, 50%, 80%, 100% {transform: translateY(0);}
+    40% {transform: translateY(-20px);}
+    60% {transform: translateY(-10px);}
+  }
+</style>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const selected = document.querySelector('input[name="role"]:checked');
+    if (selected) handleRoleChange(selected.value);
+  });
+
+  // HANDLE ROLE TOGGLE
+  function handleRoleChange(role) {
+    const scanSection = document.getElementById('scanSection');
+    const cardInput = document.getElementById('card_image');
+    const liveInput = document.getElementById('live_photo');
+
+    if (role === 'student') {
+      scanSection.style.display = 'block';
+      cardInput.required = true;
+      liveInput.required = true;
+    } else {
+      scanSection.style.display = 'none';
+      cardInput.required = false;
+      liveInput.required = false;
+      cardInput.value = "";
+      liveInput.value = "";
+      resetPreview('cardPreview', 'cardUpload', '<i class="bi bi-credit-card-2-front"></i><p>Sélectionner la carte</p>');
+      resetPreview('selfiePreview', 'selfieUpload', '<i class="bi bi-camera-fill"></i><p>Prendre ou choisir un selfie</p>');
+    }
+  }
+
+  function resetPreview(previewId, uploadId, html) {
+    document.getElementById(previewId).innerHTML = html;
+    document.getElementById(uploadId).classList.remove('has-file');
+  }
+
+  function previewImage(input, previewId, uploadId) {
+    const preview = document.getElementById(previewId);
+    const upload = document.getElementById(uploadId);
+    const file = input.files[0];
+
+    if (file) {
+      if (file.size > 10 * 1024 * 1024) {
+        alert("Fichier trop lourd (Max 10MB)");
+        input.value = "";
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        preview.innerHTML = `<img src="${e.target.result}" class="file-preview-img mb-2">
+          <div class="text-success small fw-bold"><i class="bi bi-check-circle-fill"></i> Prêt</div>`;
+        upload.classList.add('has-file');
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  function togglePasswordVisibility() {
+    const passInput = document.getElementById('passwordInput');
+    const icon = event.target;
+    if (passInput.type === "password") {
+      passInput.type = "text";
+      icon.classList.replace("bi-eye-slash", "bi-eye");
+    } else {
+      passInput.type = "password";
+      icon.classList.replace("bi-eye", "bi-eye-slash");
+    }
+  }
+
+  // Submit normally to the Django /register/ route.
+  document.getElementById('registerForm').addEventListener('submit', function() {
+    const btn = document.getElementById('submitBtn');
+    const text = document.getElementById('btnText');
+    const loading = document.getElementById('btnLoading');
+
+    if (btn && text && loading) {
+      btn.disabled = true;
+      text.style.display = 'none';
+      loading.style.display = 'flex';
+    }
+  });
+</script>
+{% endblock %}

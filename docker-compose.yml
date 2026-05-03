@@ -1,0 +1,508 @@
+name: wadjabati
+
+services:
+  traefik:
+    image: traefik:v3.0
+    command:
+      - --configFile=/etc/traefik/traefik.yml
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+    depends_on:
+      consul:
+        condition: service_healthy
+    networks:
+      - backend
+
+  consul:
+    image: hashicorp/consul:1.17
+    command: agent -server -bootstrap-expect=1 -ui -client=0.0.0.0 -bind=0.0.0.0
+    ports:
+      - "8500:8500"
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  consul-register:
+    image: curlimages/curl:8.8.0
+    volumes:
+      - ./ops/consul/register-services.sh:/register-services.sh:ro
+    command: ["sh", "/register-services.sh"]
+    depends_on:
+      consul:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      assignment-service:
+        condition: service_healthy
+      submission-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+      web-service:
+        condition: service_healthy
+      cv-service:
+        condition: service_healthy
+    networks:
+      - backend
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  postgres-auth:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: auth_db
+    volumes:
+      - pgdata-auth:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d auth_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  postgres-user:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: user_db
+    volumes:
+      - pgdata-user:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d user_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  postgres-assignment:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: assignment_db
+    volumes:
+      - pgdata-assignment:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d assignment_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  postgres-submission:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: submission_db
+    volumes:
+      - pgdata-submission:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d submission_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  postgres-notification:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: notification_db
+    volumes:
+      - pgdata-notification:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d notification_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  auth-service:
+    build: ./auth-service
+    ports:
+      - "8001:8000"
+    environment:
+      SECRET_KEY: wadjabati-auth-secret-key-2024
+      DB_NAME: auth_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-auth
+      DB_PORT: "5432"
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth.rule=PathPrefix(`/api/auth`)"
+      - "traefik.http.routers.auth.entrypoints=web"
+      - "traefik.http.routers.auth.priority=100"
+      - "traefik.http.services.auth.loadbalancer.server.port=8000"
+    networks:
+      - backend
+
+  user-service:
+    build: ./user-service
+    ports:
+      - "8002:8000"
+    environment:
+      SECRET_KEY: wadjabati-user-secret-2024
+      DB_NAME: user_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-user
+      DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+    depends_on:
+      postgres-user:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.user.rule=PathPrefix(`/api/users`)"
+      - "traefik.http.routers.user.entrypoints=web"
+      - "traefik.http.routers.user.priority=100"
+      - "traefik.http.services.user.loadbalancer.server.port=8000"
+    networks:
+      - backend
+
+  assignment-service:
+    build: ./assignment-service
+    ports:
+      - "8003:8000"
+    environment:
+      SECRET_KEY: wadjabati-assignment-secret-2024
+      DB_NAME: assignment_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-assignment
+      DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      USER_SERVICE_URL: http://user-service:8000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+    depends_on:
+      postgres-assignment:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.assignment.rule=PathPrefix(`/api/assignments`)"
+      - "traefik.http.routers.assignment.entrypoints=web"
+      - "traefik.http.routers.assignment.priority=100"
+      - "traefik.http.services.assignment.loadbalancer.server.port=8000"
+    networks:
+      - backend
+
+  submission-service:
+    build: ./submission-service
+    ports:
+      - "8004:8000"
+    environment:
+      SECRET_KEY: wadjabati-submission-secret-2024
+      DB_NAME: submission_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-submission
+      DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      ASSIGNMENT_SERVICE_URL: http://assignment-service:8000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+    depends_on:
+      postgres-submission:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      assignment-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.submission.rule=PathPrefix(`/api/submissions`)"
+      - "traefik.http.routers.submission.entrypoints=web"
+      - "traefik.http.routers.submission.priority=100"
+      - "traefik.http.services.submission.loadbalancer.server.port=8000"
+    networks:
+      - backend
+
+  notification-service:
+    build: ./notification-service
+    ports:
+      - "8005:8000"
+    environment:
+      SECRET_KEY: wadjabati-notification-secret-2024
+      DB_NAME: notification_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-notification
+      DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      USER_SERVICE_URL: http://user-service:8000
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      EMAIL_HOST: ${EMAIL_HOST:-smtp.gmail.com}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-True}
+      DEFAULT_FROM_EMAIL: "${DEFAULT_FROM_EMAIL:-Wadjabati <noreply@example.com>}"
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+    depends_on:
+      postgres-notification:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.notification.rule=PathPrefix(`/api/notifications`) || PathPrefix(`/ws/notifications`)"
+      - "traefik.http.routers.notification.entrypoints=web"
+      - "traefik.http.routers.notification.priority=100"
+      - "traefik.http.services.notification.loadbalancer.server.port=8000"
+    networks:
+      - backend
+
+  notification-worker:
+    build: ./notification-service
+    command: ["sh", "-c", "celery -A config worker -l info"]
+    environment:
+      SECRET_KEY: wadjabati-notification-secret-2024
+      DB_NAME: notification_db
+      DB_USER: user
+      DB_PASSWORD: pass
+      DB_HOST: postgres-notification
+      DB_PORT: "5432"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      USER_SERVICE_URL: http://user-service:8000
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      EMAIL_HOST: ${EMAIL_HOST:-smtp.gmail.com}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+      EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+      EMAIL_USE_TLS: ${EMAIL_USE_TLS:-True}
+      DEFAULT_FROM_EMAIL: "${DEFAULT_FROM_EMAIL:-Wadjabati <noreply@example.com>}"
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+    depends_on:
+      notification-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - backend
+
+  cv-service:
+    build: ./cv-service
+    ports:
+      - "8006:8000"
+    volumes:
+      - ./cv-service/cv/ml_models:/app/cv/ml_models:ro
+    environment:
+      SECRET_KEY: wadjabati-cv-secret-2024
+      AUTH_SERVICE_URL: http://auth-service:8000
+      USER_SERVICE_URL: http://user-service:8000
+      ASSIGNMENT_SERVICE_URL: http://assignment-service:8000
+      SUBMISSION_SERVICE_URL: http://submission-service:8000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+      CV_PRELOAD_MODELS: "true"
+      FACENET_ALLOW_PRETRAINED_FALLBACK: "false"
+      OCR_LIGHT_MODE: "true"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
+      TORCH_NUM_THREADS: "1"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.cv.rule=PathPrefix(`/api/cv`)"
+      - "traefik.http.routers.cv.entrypoints=web"
+      - "traefik.http.routers.cv.priority=100"
+      - "traefik.http.services.cv.loadbalancer.server.port=8000"
+    networks:
+      - backend
+
+  cv-identity-worker:
+    build: ./cv-service
+    command: ["sh", "-c", "python manage.py consume_identities"]
+    volumes:
+      - ./cv-service/cv/ml_models:/app/cv/ml_models:ro
+    environment:
+      SECRET_KEY: wadjabati-cv-secret-2024
+      USER_SERVICE_URL: http://user-service:8000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+      CV_PRELOAD_MODELS: "false"
+      FACENET_ALLOW_PRETRAINED_FALLBACK: "false"
+      OCR_LIGHT_MODE: "true"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
+      TORCH_NUM_THREADS: "1"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      cv-service:
+        condition: service_healthy
+    networks:
+      - backend
+
+  web-service:
+    build: ./web-service
+    ports:
+      - "8000:8000"
+    environment:
+      SECRET_KEY: django-insecure-web-service-key-change-in-production
+      DEBUG: "True"
+      ALLOWED_HOSTS: "*"
+      AUTH_SERVICE_URL: http://auth-service:8000
+      USER_SERVICE_URL: http://user-service:8000
+      ASSIGNMENT_SERVICE_URL: http://assignment-service:8000
+      SUBMISSION_SERVICE_URL: http://submission-service:8000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
+      CV_SERVICE_URL: http://cv-service:8000
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASS: guest
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-wadjabati-internal-dev-secret}
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+      assignment-service:
+        condition: service_healthy
+      submission-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+      cv-service:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.web.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.web.entrypoints=web"
+      - "traefik.http.routers.web.priority=1"
+      - "traefik.http.services.web.loadbalancer.server.port=8000"
+    networks:
+      - backend
+
+volumes:
+  pgdata-auth:
+  pgdata-user:
+  pgdata-assignment:
+  pgdata-submission:
+  pgdata-notification:
+
+networks:
+  backend:
+    driver: bridge
